@@ -19,6 +19,7 @@ from tools.calendar_client import calendar_connected, fetch_today_events, fetch_
 from tools.gmail_client import fetch_emails_last_24_hours, send_reply
 from tools.google_auth import GMAIL_READONLY, GMAIL_SEND, TOKEN_PATH, has_scopes
 from tools.news_client import fetch_headlines
+from tools.gemini_helper import generate_text
 from tools.reply_drafter import draft_replies_for_emails
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -187,8 +188,8 @@ def summarize_emails():
     email_block = ""
     if emails:
         lines = []
-        for i, e in enumerate(emails[:40], 1):
-            lines.append(f"{i}. From: {e.sender}\n   Subject: {e.subject}\n   {e.snippet[:200]}")
+        for i, e in enumerate(emails[:25], 1):
+            lines.append(f"{i}. From: {e.sender}\n   Subject: {e.subject}\n   {e.snippet[:120]}")
         email_block = "EMAILS (last 24h):\n" + "\n".join(lines)
 
     news_block = ""
@@ -226,13 +227,17 @@ def summarize_emails():
 
     try:
         client = _gemini_client()
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-        )
-        return {"summary": response.text.strip(), "email_count": len(emails)}
-    except genai_errors.ClientError as exc:
+        summary = generate_text(client, prompt)
+        return {"summary": summary, "email_count": len(emails)}
+    except genai_errors.APIError as exc:
+        if "503" in str(exc) or "high demand" in str(exc).lower():
+            raise HTTPException(
+                503,
+                detail="Gemini is busy. Wait a few seconds and tap Briefing again.",
+            ) from exc
         raise HTTPException(502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, detail=f"Briefing failed: {exc}") from exc
 
 
 @app.post("/api/emails/draft-replies")
@@ -249,7 +254,7 @@ def draft_replies():
         client = _gemini_client()
         drafts = draft_replies_for_emails(client, emails)
         return {"count": len(drafts), "drafts": drafts}
-    except genai_errors.ClientError as exc:
+    except genai_errors.APIError as exc:
         raise HTTPException(502, detail=str(exc)) from exc
 
 
@@ -270,12 +275,8 @@ def revise_draft(req: ReviseDraftRequest):
 
     try:
         client = _gemini_client()
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-        )
-        return {"draft": response.text.strip()}
-    except genai_errors.ClientError as exc:
+        return {"draft": generate_text(client, prompt)}
+    except genai_errors.APIError as exc:
         raise HTTPException(502, detail=str(exc)) from exc
 
 
@@ -308,10 +309,6 @@ def chat(req: ChatRequest):
 
     try:
         client = _gemini_client()
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=req.message.strip(),
-        )
-        return {"reply": response.text.strip()}
-    except genai_errors.ClientError as exc:
+        return {"reply": generate_text(client, req.message.strip())}
+    except genai_errors.APIError as exc:
         raise HTTPException(502, detail=str(exc)) from exc
