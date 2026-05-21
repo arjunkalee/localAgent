@@ -1,0 +1,8 @@
+.env
+credentials.json
+token.json
+emails_24h.json
+__pycache__/
+*.pyc
+.venv/
+venv/
