@@ -508,16 +508,20 @@ async function loadCalendar() {
     renderCalendar(data.today);
     return data;
   } catch (err) {
-    if (
-      err.message.includes("not connected") ||
-      err.message.includes("not authorized") ||
-      err.message.includes("permission") ||
-      err.message.includes("token.json")
+    const msg = err.message || "";
+    if (msg === "Not Found" || msg.includes("404")) {
+      list.innerHTML =
+        '<p class="empty">Calendar API route missing — stop the server (Ctrl+C), run <strong>python run_ui.py</strong> again, then refresh.</p>';
+    } else if (
+      msg.includes("not connected") ||
+      msg.includes("not authorized") ||
+      msg.includes("permission") ||
+      msg.includes("token.json")
     ) {
       list.innerHTML =
         '<p class="empty">Calendar needs sign-in on your PC: delete <strong>token.json</strong>, run <strong>python fetch_calendar.py</strong>, then refresh.</p>';
     } else {
-      list.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
+      list.innerHTML = `<p class="empty">${escapeHtml(msg)}</p>`;
     }
     throw err;
   }
@@ -590,22 +594,32 @@ async function summarize() {
   const card = $("#summary-card");
   const text = $("#summary-text");
   card.hidden = false;
-  text.innerHTML = '<p class="briefing-line muted">Summarizing…</p>';
+  text.innerHTML = '<p class="briefing-line muted">Summarizing… (may take 30–60s)</p>';
   card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  const data = await api("/api/summarize", { method: "POST" });
-  text.innerHTML = renderBriefing(data.summary);
-  showToast("Briefing ready");
+  try {
+    const data = await api("/api/summarize", { method: "POST" });
+    text.innerHTML = renderBriefing(data.summary);
+    showToast("Briefing ready");
+  } catch (err) {
+    const msg =
+      err.message === "Failed to fetch" || err.name === "TypeError"
+        ? "Could not reach the server. Keep run_ui.py running on your PC and stay on the same Wi‑Fi."
+        : err.message || "Briefing failed";
+    text.innerHTML = `<p class="briefing-line" style="color:var(--danger)">${escapeHtml(msg)}</p>`;
+    showToast(msg, 5000);
+    throw err;
+  }
 }
 
 function switchPanel(name) {
   $$(".panel").forEach((p) => p.classList.remove("active"));
-  $$(".nav-btn").forEach((b) => b.classList.remove("active"));
   $(`#panel-${name}`)?.classList.add("active");
-  $(`.nav-btn[data-panel="${name}"]`)?.classList.add("active");
   const title = $("#page-title");
   if (title) title.textContent = PANEL_TITLES[name] || "Home";
   const greeting = $("#greeting");
   if (greeting) greeting.hidden = name !== "home";
+  const backBtn = $("#btn-back-home");
+  if (backBtn) backBtn.hidden = name === "home";
 }
 
 function appendChat(role, text) {
@@ -632,7 +646,7 @@ async function sendChat(message) {
   }
 }
 
-$$(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchPanel(btn.dataset.panel)));
+$("#btn-back-home")?.addEventListener("click", () => switchPanel("home"));
 
 $("#btn-bento-inbox")?.addEventListener("click", async (e) => {
   const btn = e.currentTarget;
@@ -655,8 +669,8 @@ $("#btn-bento-briefing")?.addEventListener("click", async (e) => {
   try {
     await summarize();
     switchPanel("home");
-  } catch (err) {
-    showToast(err.message, 5000);
+  } catch {
+    /* error shown in briefing card + toast */
   } finally {
     btn.disabled = false;
   }

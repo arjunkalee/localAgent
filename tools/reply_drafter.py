@@ -7,9 +7,8 @@ import re
 from google import genai
 from google.genai import types
 
+from tools.gemini_helper import generate_text
 from tools.gmail_client import EmailMessage
-
-MODEL = "gemini-2.5-flash"
 
 
 def _email_block(e: EmailMessage, index: int) -> str:
@@ -44,13 +43,11 @@ def draft_replies_for_emails(client: genai.Client, emails: list[EmailMessage]) -
         + "\n".join(blocks)
     )
 
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
+    raw = generate_text(
+        client,
+        prompt,
         config=types.GenerateContentConfig(response_mime_type="application/json"),
     )
-
-    raw = response.text.strip()
     try:
         items = json.loads(raw)
     except json.JSONDecodeError:

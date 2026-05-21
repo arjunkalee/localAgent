@@ -36,11 +36,18 @@ Tabs: **Home** (headlines + AI briefing), **Mail** (24h inbox + **draft replies*
 
 ## Google Calendar
 
-Uses the **same** `credentials.json` and `token.json` as Gmail.
+Uses **OAuth** (`credentials.json` + `token.json`) — **not** the “API key” from Credentials.
 
-1. In [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Library** → search **Google Calendar API** → **Enable**.
-2. If you already signed in before Calendar was added, **delete `token.json`** in this folder.
-3. Restart the app and sign in again on your PC (browser opens once):
+| In Cloud Console | Used by this app? |
+|------------------|-------------------|
+| **API key** (e.g. “GCal API”) | No — ignore for calendar |
+| **OAuth Desktop app** JSON → `credentials.json` | Yes |
+| **OAuth Web client** | No — create a **Desktop app** instead |
+
+1. **APIs & Services → Library** → enable **Google Calendar API** (and Gmail API).
+2. **Credentials → Create credentials → OAuth client ID → Desktop app** → Download JSON → save as `credentials.json` in this project folder.
+3. OAuth client → **Authorized redirect URIs**: `http://localhost:8080/` and `http://127.0.0.1:8080/`
+4. If you signed in before Calendar was added, **delete `token.json`**, then on your PC:
 
 ```powershell
 python fetch_emails_24h.py
